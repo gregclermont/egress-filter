@@ -158,7 +158,7 @@ jobs:
                       168.63.129.16:80|32526
 
                       # Runners hosted on AWS: time sync and the host's own name
-                      169.254.169.123:123/udp
+                      169.254.169.123:123/udp cgroup=/system.slice/chrony.service
                       dns:*.compute.internal
           EOF
 
