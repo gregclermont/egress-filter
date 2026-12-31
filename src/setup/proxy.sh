@@ -67,8 +67,49 @@ PIDFILE="$TEMP_DIR/proxy.pid"
 SUPERVISOR_PIDFILE="$TEMP_DIR/supervisor.pid"
 SCOPE_NAME="egress-filter-proxy"
 
+# Take GitHub's own egress proxy out of the path, on the runners that have it.
+#
+# GitHub is rolling out a local resolver (127.0.0.100, first in resolv.conf) that
+# answers 127.0.0.2 for api.github.com, where an outbound proxy listens:
+# https://github.com/actions/runner-images/issues/15583
+#
+# mitmproxy forwards DNS to the first nameserver, so every process would get that
+# address. The outbound proxy would then make the real connection from its own
+# cgroup, which our policy blocks. Allowing it instead would hide which process
+# made the connection.
+#
+# The runner is built to work without them: lookups fall through to the next
+# nameserver, and no unit depends on these two.
+#
+# Must run before the proxy starts, since it reads resolv.conf at startup.
+bypass_github_egress_proxy() {
+    local stub=/run/systemd/resolve/stub-resolv.conf
+    local units=(egress-dns-resolver.service egress-outbound-proxy.service)
+
+    if ! grep -qE '^nameserver[[:space:]]+127\.0\.0\.100$' /etc/resolv.conf \
+        && ! systemctl is-active --quiet "${units[@]}"; then
+        return 0
+    fi
+
+    echo "Found GitHub's egress proxy on this runner, bypassing it"
+    systemctl stop "${units[@]}" 2>/dev/null || true
+
+    # The image's own setting, which GitHub's proxy replaces
+    if [[ -f "$stub" ]]; then
+        ln -sfn "$stub" /etc/resolv.conf
+    else
+        sed -i -E '/^nameserver[[:space:]]+127\.0\.0\.100$/d' /etc/resolv.conf
+    fi
+
+    if systemctl is-active --quiet "${units[@]}"; then
+        echo "::warning::GitHub's egress proxy is still running, connections to api.github.com may be blocked"
+    fi
+}
+
 start_proxy() {
     cd "$REPO_ROOT"
+
+    bypass_github_egress_proxy
 
     # Protect policy file from modification by workflow code.
     # File is created by pre.js (runner user) but proxy runs as root.

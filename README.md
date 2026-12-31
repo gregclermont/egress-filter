@@ -348,6 +348,7 @@ The `enable-sudo` sub-action can re-enable it later if needed.
 - **GitHub-hosted Ubuntu runners only** (`ubuntu-latest`, `ubuntu-26.04`, `ubuntu-24.04`), x64
 - Self-hosted runners are not supported
 - IPv6 is blocked (traffic forced through IPv4 proxy)
+- Some runners come with [GitHub's own egress proxy](https://github.com/actions/runner-images/issues/15583) for `api.github.com`. The action stops it and restores the default DNS settings, so that connections stay attributed to the process that makes them.
 
 ## Limitations
 
