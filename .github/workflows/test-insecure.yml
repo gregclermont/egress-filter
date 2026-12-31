@@ -41,7 +41,7 @@ jobs:
       - name: Test insecure to self-signed cert (per-rule syntax)
         run: |
           echo "Testing HTTPS to self-signed.badssl.com (insecure per-rule)..."
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 https://self-signed.badssl.com/)
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 --retry 3 https://self-signed.badssl.com/)
           echo "HTTP status: $HTTP_CODE"
           if [ "$HTTP_CODE" = "200" ]; then
             echo "PASS: Request succeeded with insecure flag"
@@ -54,7 +54,7 @@ jobs:
       - name: Test insecure to expired cert (header context syntax)
         run: |
           echo "Testing HTTPS to expired.badssl.com (insecure header context)..."
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 https://expired.badssl.com/)
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 --retry 3 https://expired.badssl.com/)
           echo "HTTP status: $HTTP_CODE"
           if [ "$HTTP_CODE" = "200" ]; then
             echo "PASS: Request succeeded with insecure flag"
@@ -67,7 +67,7 @@ jobs:
       - name: Test insecure to wrong-host cert (header context syntax)
         run: |
           echo "Testing HTTPS to wrong.host.badssl.com (insecure header context)..."
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 https://wrong.host.badssl.com/)
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 --retry 3 https://wrong.host.badssl.com/)
           echo "HTTP status: $HTTP_CODE"
           if [ "$HTTP_CODE" = "200" ]; then
             echo "PASS: Request succeeded with insecure flag"
@@ -80,7 +80,7 @@ jobs:
       - name: Test non-insecure HTTPS (should succeed without insecure in log)
         run: |
           echo "Testing HTTPS to github.com (no insecure flag, valid cert)..."
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 https://github.com/)
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 --retry 3 https://github.com/)
           echo "HTTP status: $HTTP_CODE"
           if [ "$HTTP_CODE" = "200" ]; then
             echo "PASS: Request succeeded (valid cert, no insecure needed)"
@@ -127,4 +127,4 @@ jobs:
 
       - name: Show proxy logs
         if: always()
-        run: cat ${{ runner.temp }}/proxy.log || echo "No proxy log found"
+        run: cat ${{ runner.temp }}/proxy.log ${{ runner.temp }}/proxy-stdout.log || echo "No proxy log found"
