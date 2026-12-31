@@ -70,8 +70,9 @@ tests/                   # Policy unit tests (pytest + hypothesis)
 5. **mitmproxy** handles HTTP/HTTPS/TCP/DNS: looks up PID from BPF map, enforces policy, logs to JSONL. DNS responses populate an IP→hostname cache for later TCP correlation.
 6. **Control socket** (`$RUNNER_TEMP/egress-filter-control.sock`) authenticates callers via `SO_PEERCRED` + process ancestry + `GITHUB_ACTION_REPOSITORY` match. Used by post.js for shutdown.
 7. **Startup hardening**: sudo disabled (sudoers truncated), user namespaces blocked (`unprivileged_userns_clone=0`), proxy runs in systemd scope for cgroup isolation
-8. **Container TLS MITM**: `runc_wrapper.py` intercepts `runc create/run` to inject the mitmproxy CA cert into container rootfs (copies cert, appends to system CA bundles, injects env vars like `NODE_EXTRA_CA_CERTS`). Installed by `proxy.sh` as `/usr/bin/runc` (original moved to `runc.real`). Fails open on injection errors. Warns when pre-set env vars are skipped.
-8. **Socket.dev integration** (opt-in via `socket-security: true`): After policy allows an HTTP request, `purl.py` checks if the URL is a package registry download (npm, PyPI, Cargo) and converts it to a PURL. `socket_dev.py` queries the Socket.dev API and blocks packages with critical/high severity alerts. Fail-open on API errors. Results cached in-memory.
+8. **GitHub's egress proxy**: some runners have a local resolver (127.0.0.100) that sends `api.github.com` to an outbound proxy on 127.0.0.2. `proxy.sh` stops both and restores `resolv.conf` before starting ours.
+9. **Container TLS MITM**: `runc_wrapper.py` intercepts `runc create/run` to inject the mitmproxy CA cert into container rootfs (copies cert, appends to system CA bundles, injects env vars like `NODE_EXTRA_CA_CERTS`). Installed by `proxy.sh` as `/usr/bin/runc` (original moved to `runc.real`). Fails open on injection errors. Warns when pre-set env vars are skipped.
+10. **Socket.dev integration** (opt-in via `socket-security: true`): After policy allows an HTTP request, `purl.py` checks if the URL is a package registry download (npm, PyPI, Cargo) and converts it to a PURL. `socket_dev.py` queries the Socket.dev API and blocks packages with critical/high severity alerts. Fail-open on API errors. Results cached in-memory.
 
 ## Running Tests
 

@@ -1,0 +1,60 @@
+name: Test bypass of GitHub's egress proxy
+
+# Only some runners have GitHub's egress proxy (about 1 in 8 on 2026-12-31), and
+# it can't be set up beforehand because the action runs first. So start several
+# jobs and check the summary to see whether any of them landed on one.
+# https://github.com/actions/runner-images/issues/15583
+
+on:
+  push:
+    branches: [test]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  bypass:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    timeout-minutes: 4
+    steps:
+      - name: Setup egress filter (enforcement)
+        uses: gregclermont/egress-filter@test
+        with:
+          policy: |
+            GET https://api.github.com/zen
+
+      - name: api.github.com is reached directly
+        run: |
+          if [ -e /etc/systemd/system/egress-dns-resolver.service ]; then
+            echo "::notice::This runner came with GitHub's egress proxy"
+          fi
+          cat /etc/resolv.conf
+          address=$(getent ahostsv4 api.github.com | awk 'NR == 1 { print $1 }')
+          echo "api.github.com -> $address"
+          case "$address" in
+            "" | 127.*) echo "::error::api.github.com resolves to '$address'"; exit 1 ;;
+          esac
+          if pgrep -af '^/opt/hca/(dns-resolver|outbound-proxy)'; then
+            echo "::error::GitHub's egress proxy is still running"
+            exit 1
+          fi
+          # Any HTTP answer will do, unauthenticated calls can be rate limited
+          curl -sS -o /dev/null -w 'HTTP %{http_code}\n' --max-time 20 https://api.github.com/zen
+          # ...as long as the request was attributed to curl
+          sleep 1
+          log=$(grep 'api.github.com/zen' "$RUNNER_TEMP/connections.jsonl")
+          echo "$log"
+          grep -q '/usr/bin/curl' <<< "$log"
+
+      - name: Show proxy log
+        if: always()
+        run: tail -50 "$RUNNER_TEMP/proxy.log"
