@@ -12,13 +12,19 @@ concurrency:
 jobs:
   generate-connections:
     name: Generate connections log
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
     timeout-minutes: 4
     steps:
       - name: Setup egress filter (monitor mode)
         uses: gregclermont/egress-filter@test
         with:
           audit: true
+          # Artifact names are unique per run: test-cli gets the 26.04 log
+          upload-log: ${{ matrix.os == 'ubuntu-26.04' }}
 
       - uses: actions/checkout@v4
         with:

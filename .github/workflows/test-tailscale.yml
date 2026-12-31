@@ -7,7 +7,11 @@ on:
 
 jobs:
   test-tailscale:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
     steps:
       - name: Start egress filter
         uses: gregclermont/egress-filter@test
@@ -69,7 +73,11 @@ jobs:
 
   # Test that sudo is disabled by default (no allow-sudo)
   test-default-sudo-disabled:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
     steps:
       - name: "Start egress filter (default: sudo disabled)"
         uses: gregclermont/egress-filter@test
