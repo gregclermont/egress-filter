@@ -154,7 +154,7 @@ class MitmproxyAddon:
         """Handle TLS connection to upstream server — skip cert validation if insecure.
 
         When a connection was marked insecure in tls_clienthello, we set
-        SSL.VERIFY_NONE on the upstream TLS context so mitmproxy doesn't
+        SSL.VERIFY_NONE on the upstream TLS connection so mitmproxy doesn't
         reject self-signed or untrusted upstream certificates.
         """
         src_port = (
@@ -172,20 +172,9 @@ class MitmproxyAddon:
         if conn_key in self._insecure_conns and tls_start.ssl_conn:
             from OpenSSL import SSL
 
-            # Modify context to skip certificate verification
-            ctx = tls_start.ssl_conn.get_context()
-            ctx.set_verify(SSL.VERIFY_NONE, lambda *a: True)
-
-            # Re-create the SSL connection so that VERIFY_NONE is applied.
-            # OpenSSL copies verify_mode from context at SSL_new() time;
-            # modifying the context afterwards has no effect on existing
-            # SSL objects.
-            sni = tls_start.context.client.sni
-            new_conn = SSL.Connection(ctx)
-            if sni:
-                new_conn.set_tlsext_host_name(sni.encode("ascii"))
-            new_conn.set_connect_state()
-            tls_start.ssl_conn = new_conn
+            # Only on this connection: mitmproxy caches the context and shares it
+            # with connections to other hosts, which must keep validating.
+            tls_start.ssl_conn.set_verify(SSL.VERIFY_NONE)
 
     @log_errors
     def request(self, flow: http.HTTPFlow) -> None:
