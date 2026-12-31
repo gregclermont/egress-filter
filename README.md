@@ -345,7 +345,7 @@ The `enable-sudo` sub-action can re-enable it later if needed.
 
 ## Requirements
 
-- **GitHub-hosted Ubuntu runners only** (`ubuntu-latest`, `ubuntu-24.04`)
+- **GitHub-hosted Ubuntu runners only** (`ubuntu-latest`, `ubuntu-26.04`, `ubuntu-24.04`), x64
 - Self-hosted runners are not supported
 - IPv6 is blocked (traffic forced through IPv4 proxy)
 

@@ -15,8 +15,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The .deb packages differ per Ubuntu release, so resolve them on each one
+  generate:
+    name: Generate manifest (${{ matrix.version }})
+    runs-on: ubuntu-${{ matrix.version }}
+    strategy:
+      matrix:
+        version: ["24.04", "26.04"]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Generate manifest
+        run: |
+          sudo apt-get update -qq
+          python3 src/setup/generate-deps.py > "$RUNNER_TEMP/deps-${{ matrix.version }}.sha256"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: deps-${{ matrix.version }}
+          path: ${{ runner.temp }}/deps-${{ matrix.version }}.sha256
+
   check-deps:
     name: Check for dependency updates
+    needs: generate
     runs-on: ubuntu-latest
     permissions:
       contents: write # Push to auto/update-deps branch
@@ -24,16 +47,21 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
-      - name: Generate manifest and check for changes
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: deps-*
+          merge-multiple: true
+          path: src/setup
+
+      - name: Check for changes
         id: check
         run: |
-          python3 src/setup/generate-deps.py > src/setup/deps.sha256
-          if ! git diff --quiet src/setup/deps.sha256; then
+          if ! git diff --quiet src/setup; then
             echo "updates_available=true" >> "$GITHUB_OUTPUT"
-            echo "Manifest has changed:"
-            git diff src/setup/deps.sha256
+            echo "Manifests have changed:"
+            git diff src/setup
           else
-            echo "Manifest is up to date"
+            echo "Manifests are up to date"
           fi
 
       - name: Create or update PR
@@ -55,7 +83,7 @@ jobs:
             execSync(`git checkout -B ${branch}`);
 
             // Stage manifest
-            execSync('git add src/setup/deps.sha256');
+            execSync('git add src/setup/deps-*.sha256');
 
             // Check if there are changes to commit
             try {
@@ -75,7 +103,7 @@ jobs:
               state: 'open'
             });
 
-            const body = `Updates dependency checksums in \`src/setup/deps.sha256\`.
+            const body = `Updates dependency checksums in \`src/setup/deps-*.sha256\`.
 
             **Review the diff** - changes could indicate:
             - New dependency versions (check changelogs)

@@ -36,15 +36,17 @@ fetch_verified() {
 }
 
 install_deps() {
-    # Check Ubuntu version
+    # The .deb packages are specific to an Ubuntu release, so there is one
+    # manifest per supported version.
     source /etc/os-release
-    if [[ "$VERSION_ID" != "24.04" ]]; then
-        echo "::error::Expected Ubuntu 24.04, got $VERSION_ID"
+    local manifest="$SCRIPT_DIR/deps-$VERSION_ID.sha256"
+    if [[ ! -f "$manifest" ]]; then
+        echo "::error::Unsupported Ubuntu version: $VERSION_ID (supported: 24.04, 26.04)"
         exit 1
     fi
 
     # Download and verify all dependencies
-    fetch_verified "$SCRIPT_DIR/deps.sha256" /tmp
+    fetch_verified "$manifest" /tmp
 
     # Install system packages
     dpkg -i /tmp/*.deb >/dev/null

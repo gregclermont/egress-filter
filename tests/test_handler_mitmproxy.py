@@ -168,7 +168,26 @@ def addon(bpf, enforcer):
         yield a
 
 
-def _make_addon(bpf, enforcer, proc_dict=None, is_container=False, socket_dev=None,
+# Generators handed out by _make_addon. Each one holds patches open, so they must
+# be closed at the end of the test: left to the garbage collector, the patches of
+# an earlier test can be undone in the middle of a later one (seen on Python 3.14).
+_open_addon_gens = []
+
+
+@pytest.fixture(autouse=True)
+def _close_addon_gens():
+    yield
+    while _open_addon_gens:
+        _open_addon_gens.pop().close()
+
+
+def _make_addon(*args, **kwargs):
+    gen = _addon_gen(*args, **kwargs)
+    _open_addon_gens.append(gen)
+    return gen
+
+
+def _addon_gen(bpf, enforcer, proc_dict=None, is_container=False, socket_dev=None,
                 github_token=None, oidc_token_url=None, oidc_token=None):
     """Helper: create addon with specific proc/container config.
 

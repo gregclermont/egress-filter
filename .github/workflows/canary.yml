@@ -9,14 +9,12 @@ name: Canary (runner / kernel compatibility)
 # works end to end. The fingerprint step records what we ran against so a
 # failure tells you which layer moved (kernel / BTF / our pinned loader).
 #
-# Runs the released action (@main) on the latest runner image, on a schedule.
+# Runs the released action (@main) on every supported runner image, on a schedule.
 
 on:
   schedule:
     - cron: '0 6 * * *'  # daily, 06:00 UTC
   workflow_dispatch:
-  push:
-    branches: [test]  # TEMP: validate the canary itself; remove before merge
 
 concurrency:
   group: canary
@@ -27,14 +25,22 @@ permissions:
 
 jobs:
   canary:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-latest is there to catch the label moving to a new release
+        os: [ubuntu-latest, ubuntu-26.04, ubuntu-24.04]
     timeout-minutes: 6
     steps:
       - name: Runner / kernel / BTF fingerprint
         run: |
           echo "image:  ${ImageOS:-?} ${ImageVersion:-?}"
           echo "kernel: $(uname -r)"
-          echo "btf:    $(sudo sha256sum /sys/kernel/btf/vmlinux 2>/dev/null | cut -c1-16 || echo 'no vmlinux BTF')"
+          # /sys/kernel/btf/vmlinux is world-readable (no sudo); fingerprint it
+          # so a BTF/CO-RE change is visible when this canary goes red.
+          btf=$(sha256sum /sys/kernel/btf/vmlinux 2>/dev/null | cut -c1-16)
+          echo "btf:    ${btf:-unavailable}"
 
       - name: Start egress filter (enforcement — loads + attaches all BPF)
         uses: gregclermont/egress-filter@main

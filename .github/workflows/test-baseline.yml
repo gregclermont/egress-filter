@@ -11,7 +11,11 @@ concurrency:
 
 jobs:
   baseline:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
     timeout-minutes: 4
     steps:
       - name: Setup egress filter
