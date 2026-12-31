@@ -1092,45 +1092,33 @@ class TestInsecure:
 
         assert (54321, "10.0.0.1", 443) not in addon._insecure_conns
 
-    def test_tls_start_server_sets_verify_none(self, bpf, enforcer):
-        """tls_start_server with insecure conn -> replaces ssl_conn with VERIFY_NONE."""
-        decision = _make_decision(True)
-        decision.insecure = True
-        enforcer.check_https.return_value = decision
+    def test_tls_start_server_insecure_only_affects_this_connection(self, bpf, enforcer):
+        """Insecure conn -> VERIFY_NONE on it, not on the context shared with other hosts."""
+        from OpenSSL import SSL
+
         gen = _make_addon(bpf, enforcer)
         addon, _, _, _ = next(gen)
-
-        # Stash insecure connection
         addon._insecure_conns[(54321, "10.0.0.1", 443)] = True
 
-        # Create tls_start_server data with real-ish SSL objects
-        mock_ctx = MagicMock()
-        mock_new_conn = MagicMock()
-        original_ssl_conn = MagicMock()
-        original_ssl_conn.get_context.return_value = mock_ctx
+        # mitmproxy caches the context and reuses it for every upstream host
+        shared_ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
+        shared_ctx.set_verify(SSL.VERIFY_PEER)
+        ssl_conn = SSL.Connection(shared_ctx)
+
         tls_start = SimpleNamespace(
             context=SimpleNamespace(
-                client=SimpleNamespace(peername=("127.0.0.1", 54321), sni="internal.example.com"),
+                client=SimpleNamespace(peername=("127.0.0.1", 54321),
+                                       sni="internal.example.com"),
                 server=SimpleNamespace(address=("10.0.0.1", 443)),
             ),
-            ssl_conn=original_ssl_conn,
+            ssl_conn=ssl_conn,
         )
+        addon.tls_start_server(tls_start)
 
-        with patch("OpenSSL.SSL.Connection", return_value=mock_new_conn) as MockConn:
-            addon.tls_start_server(tls_start)
-
-            # Should have called set_verify on the context
-            mock_ctx.set_verify.assert_called_once()
-
-            # Should have created a new Connection from the modified context
-            MockConn.assert_called_once_with(mock_ctx)
-
-            # Should have set SNI and connect state on the new connection
-            mock_new_conn.set_tlsext_host_name.assert_called_once_with(b"internal.example.com")
-            mock_new_conn.set_connect_state.assert_called_once()
-
-            # Should have replaced ssl_conn
-            assert tls_start.ssl_conn is mock_new_conn
+        assert tls_start.ssl_conn is ssl_conn
+        assert ssl_conn.get_verify_mode() == SSL.VERIFY_NONE
+        assert shared_ctx.get_verify_mode() == SSL.VERIFY_PEER
+        assert SSL.Connection(shared_ctx).get_verify_mode() == SSL.VERIFY_PEER
 
     def test_tls_start_server_no_insecure_noop(self, bpf, enforcer):
         """tls_start_server without insecure conn -> no-op."""
@@ -1148,7 +1136,7 @@ class TestInsecure:
         addon.tls_start_server(tls_start)
 
         # Should NOT have modified ssl_conn
-        tls_start.ssl_conn.get_context.assert_not_called()
+        tls_start.ssl_conn.set_verify.assert_not_called()
 
     def test_request_pops_insecure_and_logs(self, bpf, enforcer):
         """request() for insecure conn -> pops from _insecure_conns, logs with insecure=True."""
