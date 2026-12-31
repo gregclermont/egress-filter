@@ -156,6 +156,10 @@ jobs:
 
                       # Azure wireserver (WALinuxAgent)
                       168.63.129.16:80|32526
+
+                      # Runners hosted on AWS: time sync and the host's own name
+                      169.254.169.123:123/udp
+                      dns:*.compute.internal
           EOF
 
           PYTHONPATH=src python -m proxy.cli analyze permissive-workflow.yml connections.jsonl -v
