@@ -1,0 +1,84 @@
+name: Test bypass hardening
+
+# Checks that the kernel-level protections against bypassing the proxy hold on
+# each supported image: they depend on sysctls and BPF hooks that a new Ubuntu
+# release or kernel could drop.
+
+on:
+  push:
+    branches: [test]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  hardening:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    timeout-minutes: 4
+    steps:
+      - name: Setup egress filter (enforcement)
+        uses: gregclermont/egress-filter@test
+        with:
+          allow-sudo: true # Raw sockets need root, and must be blocked even then
+          policy: |
+            github.com
+
+      - name: Unprivileged network namespaces are blocked
+        run: |
+          if unshare --user --net true; then
+            echo "::error::unprivileged network namespace was created"
+            exit 1
+          fi
+
+      - name: Raw sockets and IPv6 are blocked, even as root
+        run: |
+          sudo python3 - <<'PY'
+          import socket
+
+          def tcp6():
+              socket.create_connection(("::1", 9), timeout=3)
+
+          def udp6():
+              socket.socket(socket.AF_INET6, socket.SOCK_DGRAM).sendto(b"x", ("::1", 9))
+
+          checks = {
+              "SOCK_RAW": lambda: socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_TCP),
+              "IPv6 TCP": tcp6,
+              "IPv6 UDP": udp6,
+          }
+          failed = False
+          for name, check in checks.items():
+              try:
+                  check()
+                  result = "allowed"
+              except PermissionError:
+                  print(f"{name}: blocked")
+                  continue
+              except OSError as e:
+                  result = f"not blocked by BPF ({e})"
+              print(f"::error::{name}: {result}")
+              failed = True
+          raise SystemExit(failed)
+          PY
+
+      - name: Policy is enforced
+        run: |
+          curl -sf -o /dev/null --max-time 20 https://github.com/
+          if curl -s -o /dev/null --max-time 20 https://example.com/; then
+            echo "::error::disallowed host was not blocked"
+            exit 1
+          fi
+
+      - name: Show logs
+        if: always()
+        run: |
+          uname -r; python3 -V; sudo --version | head -1
+          cat ${{ runner.temp }}/proxy-stdout.log ${{ runner.temp }}/proxy.log | tail -100

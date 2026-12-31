@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Generate deps.sha256 manifest from package names.
+"""Generate a deps-<VERSION_ID>.sha256 manifest from package names.
 
 Resolves latest versions for the current platform and computes SHA256 hashes.
-Run on the target platform (e.g., Ubuntu 24.04 GitHub runner) to get correct versions.
+Run on each target platform (Ubuntu 24.04 and 26.04) to get correct versions.
 
 Usage:
-    python3 generate-deps.py > deps.sha256
+    python3 generate-deps.py > deps-24.04.sha256
 """
 
 import hashlib
 import re
 import subprocess
 import urllib.request
+
+# astral.sh redirects to a host that answers 403 to urllib's default User-Agent.
+USER_AGENT = "egress-filter-generate-deps"
 
 # Packages to install via apt
 APT_PACKAGES = [
@@ -63,7 +66,10 @@ def get_apt_package_info(package: str) -> tuple[str, str]:
 def get_github_latest_release(owner: str, repo: str) -> str:
     """Get the latest release tag from GitHub."""
     url = f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
-    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github.v3+json"})
+    req = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github.v3+json",
+        "User-Agent": USER_AGENT,
+    })
     with urllib.request.urlopen(req) as resp:
         import json
         data = json.load(resp)
@@ -72,7 +78,8 @@ def get_github_latest_release(owner: str, repo: str) -> str:
 
 def fetch_and_hash(url: str) -> str:
     """Download a URL and return its SHA256 hash."""
-    with urllib.request.urlopen(url) as resp:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req) as resp:
         content = resp.read()
         return hashlib.sha256(content).hexdigest()
 

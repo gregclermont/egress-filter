@@ -12,13 +12,19 @@ concurrency:
 jobs:
   generate-connections:
     name: Generate connections log
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
     timeout-minutes: 4
     steps:
       - name: Setup egress filter (monitor mode)
         uses: gregclermont/egress-filter@test
         with:
           audit: true
+          # Artifact names are unique per run: test-cli gets the 26.04 log
+          upload-log: ${{ matrix.os == 'ubuntu-26.04' }}
 
       - uses: actions/checkout@v4
         with:
@@ -150,6 +156,10 @@ jobs:
 
                       # Azure wireserver (WALinuxAgent)
                       168.63.129.16:80|32526
+
+                      # Runners hosted on AWS: time sync and the host's own name
+                      169.254.169.123:123/udp cgroup=/system.slice/chrony.service
+                      dns:*.compute.internal
           EOF
 
           PYTHONPATH=src python -m proxy.cli analyze permissive-workflow.yml connections.jsonl -v

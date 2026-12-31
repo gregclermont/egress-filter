@@ -11,116 +11,74 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
     timeout-minutes: 4
     steps:
       - name: Setup egress filter
         uses: gregclermont/egress-filter@test
         with:
           policy: |
+            github.com
+
             # Per-rule insecure syntax
-            self-signed.badssl.com insecure
+            self-signed.test:8443 insecure
 
             # Header context insecure syntax
             [insecure]
-            expired.badssl.com
-            wrong.host.badssl.com
+            expired.test:8443
+            wrong-host.test:8443
             []
 
-            # Normal rule (no insecure) - for negative test
-            github.com
+            # Allowed, but its bad certificate must still be rejected
+            strict.test:8443
 
-            # DNS
-            [:53/udp]
-            168.63.129.16
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
 
-      - name: Test insecure to self-signed cert (per-rule syntax)
+      # Loopback traffic is redirected to the proxy like any other
+      - name: Start a local HTTPS server with invalid certificates
         run: |
-          echo "Testing HTTPS to self-signed.badssl.com (insecure per-rule)..."
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 https://self-signed.badssl.com/)
-          echo "HTTP status: $HTTP_CODE"
-          if [ "$HTTP_CODE" = "200" ]; then
-            echo "PASS: Request succeeded with insecure flag"
-          else
-            echo "FAIL: Expected 200, got $HTTP_CODE"
-            exit 1
-          fi
-          sleep 1
+          nohup python3 tests/bad_tls_server.py 8443 > "$RUNNER_TEMP/bad-tls.log" 2>&1 &
+          timeout 20 sh -c 'until grep -q ready "$RUNNER_TEMP/bad-tls.log"; do sleep 0.2; done' \
+            || { cat "$RUNNER_TEMP/bad-tls.log"; exit 1; }
 
-      - name: Test insecure to expired cert (header context syntax)
+      - name: Test bad certificates with and without insecure
         run: |
-          echo "Testing HTTPS to expired.badssl.com (insecure header context)..."
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 https://expired.badssl.com/)
-          echo "HTTP status: $HTTP_CODE"
-          if [ "$HTTP_CODE" = "200" ]; then
-            echo "PASS: Request succeeded with insecure flag"
-          else
-            echo "FAIL: Expected 200, got $HTTP_CODE"
-            exit 1
-          fi
+          failed=0
+          check() { # URL expected-status
+            host=${1#https://}; host=${host%%[:/]*}
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 --resolve "*:8443:127.0.0.1" "$1") || true
+            if [ "$code" = "$2" ]; then echo "PASS: $host -> $code"
+            else echo "::error::$host -> $code, expected $2"; failed=1; fi
+          }
+          check https://self-signed.test:8443/ 200
+          check https://expired.test:8443/ 200
+          check https://wrong-host.test:8443/ 200
+          check https://strict.test:8443/ 502
+          check https://github.com/ 200
           sleep 1
-
-      - name: Test insecure to wrong-host cert (header context syntax)
-        run: |
-          echo "Testing HTTPS to wrong.host.badssl.com (insecure header context)..."
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 https://wrong.host.badssl.com/)
-          echo "HTTP status: $HTTP_CODE"
-          if [ "$HTTP_CODE" = "200" ]; then
-            echo "PASS: Request succeeded with insecure flag"
-          else
-            echo "FAIL: Expected 200, got $HTTP_CODE"
-            exit 1
-          fi
-          sleep 1
-
-      - name: Test non-insecure HTTPS (should succeed without insecure in log)
-        run: |
-          echo "Testing HTTPS to github.com (no insecure flag, valid cert)..."
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 https://github.com/)
-          echo "HTTP status: $HTTP_CODE"
-          if [ "$HTTP_CODE" = "200" ]; then
-            echo "PASS: Request succeeded (valid cert, no insecure needed)"
-          else
-            echo "FAIL: Expected 200, got $HTTP_CODE"
-            exit 1
-          fi
-          sleep 1
+          exit $failed
 
       - name: Verify insecure flag in connection log
         run: |
-          echo "=== Connection log ==="
-          cat ${{ runner.temp }}/connections.jsonl
-          echo ""
-
-          echo "=== Checking for insecure=true entries ==="
-          INSECURE_COUNT=$(grep -c '"insecure":true' ${{ runner.temp }}/connections.jsonl || echo "0")
-          echo "Found $INSECURE_COUNT connections with insecure=true"
-
-          if [ "$INSECURE_COUNT" -lt 3 ]; then
-            echo "FAIL: Expected at least 3 insecure connections, found $INSECURE_COUNT"
-            exit 1
-          fi
-
-          echo ""
-          echo "=== Verifying each insecure host ==="
-          for host in self-signed.badssl.com expired.badssl.com wrong.host.badssl.com; do
-            if grep "$host" ${{ runner.temp }}/connections.jsonl | grep -q '"insecure":true'; then
-              echo "PASS: $host logged with insecure=true"
-            else
-              echo "FAIL: $host not logged with insecure=true"
+          log="$RUNNER_TEMP/connections.jsonl"
+          for host in self-signed.test expired.test wrong-host.test; do
+            grep "https://$host" "$log" | grep -q '"insecure":true' \
+              || { echo "::error::$host not logged with insecure=true"; exit 1; }
+          done
+          for host in strict.test github.com; do
+            grep -q "https://$host" "$log" || { echo "::error::$host not logged"; exit 1; }
+            if grep "https://$host" "$log" | grep -q '"insecure":true'; then
+              echo "::error::$host logged as insecure"
               exit 1
             fi
           done
 
-          echo ""
-          echo "=== Verifying github.com is NOT insecure ==="
-          if grep 'github.com' ${{ runner.temp }}/connections.jsonl | grep -q '"insecure":true'; then
-            echo "FAIL: github.com should NOT be logged as insecure"
-            exit 1
-          else
-            echo "PASS: github.com is not marked insecure"
-          fi
-
       - name: Show proxy logs
         if: always()
-        run: cat ${{ runner.temp }}/proxy.log || echo "No proxy log found"
+        run: cat ${{ runner.temp }}/proxy.log ${{ runner.temp }}/proxy-stdout.log || echo "No proxy log found"

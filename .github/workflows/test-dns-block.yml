@@ -8,7 +8,11 @@ on:
 jobs:
   test-dns-block:
     name: DNS block test
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
     timeout-minutes: 5
     steps:
       - name: Setup egress filter (enforce mode)

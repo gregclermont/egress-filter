@@ -85765,8 +85765,12 @@ const path = __nccwpck_require__(16928);
 // Compute action root at runtime (2 levels up from dist/pre/)
 const getActionPath = () => [__dirname, '..', '..'].reduce((a, b) => path.resolve(a, b));
 
+// ImageOS values of the supported runner images. Each needs a matching
+// dependency manifest: src/setup/deps-<VERSION_ID>.sha256.
+const SUPPORTED_IMAGES = ['ubuntu24', 'ubuntu26'];
+
 function checkPlatform() {
-  // This action only supports GitHub-hosted Ubuntu 24.04 runners
+  // This action only supports GitHub-hosted Ubuntu 24.04 and 26.04 runners
   if (os.platform() !== 'linux') {
     core.setFailed(`This action only supports Linux runners, got: ${os.platform()}`);
     process.exit(1);
@@ -85778,8 +85782,8 @@ function checkPlatform() {
   }
 
   const imageOS = process.env.ImageOS;
-  if (imageOS !== 'ubuntu24') {
-    core.setFailed(`This action only supports Ubuntu 24.04 (ubuntu24), got: ${imageOS || 'unknown'}`);
+  if (!SUPPORTED_IMAGES.includes(imageOS)) {
+    core.setFailed(`This action only supports Ubuntu 24.04 and 26.04 (${SUPPORTED_IMAGES.join(', ')}), got: ${imageOS || 'unknown'}`);
     process.exit(1);
   }
 

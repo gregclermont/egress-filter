@@ -1,10 +1,16 @@
 """Tests for proxy.sudo — sudo log parsing."""
 
+import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
+from proxy import sudo
 from proxy.sudo import _join_sudo_log_lines, _parse_sudo_log_entry, parse_sudo_log
 
 
@@ -194,3 +200,50 @@ class TestParseSudoLog:
             assert events[0]["cmdline"] == ["/bin/ls"]
         finally:
             sudo_mod.SUDO_LOG_FILE = original
+
+
+class TestSudoLogfileSupport:
+    """sudo-rs (Ubuntu 26.04 default) ignores the sudoers logfile directive."""
+
+    @pytest.fixture
+    def env(self, tmp_path, monkeypatch):
+        sudoers = tmp_path / "runner"
+        sudoers.write_text("runner ALL=(ALL) NOPASSWD:ALL\n")
+        ws = tmp_path / "sudo.ws"
+        ws.touch()
+        monkeypatch.setattr(sudo, "SUDOERS_FILE", str(sudoers))
+        monkeypatch.setattr(sudo, "SUDOERS_BACKUP", str(tmp_path / "backup"))
+        monkeypatch.setattr(sudo, "SUDO_WS", str(ws))
+        monkeypatch.setattr(sudo.proxy_logging, "logger", MagicMock())
+        calls = []
+
+        def set_version(version):
+            def run(cmd, **kwargs):
+                calls.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0, stdout=version, stderr="")
+            monkeypatch.setattr(sudo.subprocess, "run", run)
+
+        return SimpleNamespace(sudoers=sudoers, ws=ws, calls=calls, set_version=set_version)
+
+    def test_original_sudo_is_left_alone(self, env):
+        env.set_version("Sudo version 1.9.15p5\n")
+        ok, _ = sudo.configure_sudo_logging()
+        assert ok
+        assert "Defaults logfile=" in env.sudoers.read_text()
+        assert env.calls == [["sudo", "--version"]]
+
+    def test_sudo_rs_is_switched_to_sudo_ws(self, env):
+        env.set_version("sudo-rs 0.2.13-0ubuntu1.3\n")
+        ok, _ = sudo.configure_sudo_logging()
+        assert ok
+        assert "Defaults logfile=" in env.sudoers.read_text()
+        assert env.calls[-1] == ["update-alternatives", "--set", "sudo", str(env.ws)]
+
+    def test_sudo_rs_without_sudo_ws_reports_failure(self, env):
+        env.set_version("sudo-rs 0.2.13-0ubuntu1.3\n")
+        env.ws.unlink()
+        before = env.sudoers.read_text()
+        ok, message = sudo.configure_sudo_logging()
+        assert not ok
+        assert "sudo-rs" in message
+        assert env.sudoers.read_text() == before
