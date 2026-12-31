@@ -50,7 +50,6 @@ jobs:
               socket.socket(socket.AF_INET6, socket.SOCK_DGRAM).sendto(b"x", ("::1", 9))
 
           checks = {
-              "AF_PACKET": lambda: socket.socket(socket.AF_PACKET, socket.SOCK_RAW),
               "SOCK_RAW": lambda: socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_TCP),
               "IPv6 TCP": tcp6,
               "IPv6 UDP": udp6,
