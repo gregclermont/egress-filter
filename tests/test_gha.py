@@ -94,6 +94,7 @@ def test_runner_worker_rejects(exe):
     "exe",
     [
         "/home/runner/actions-runner/externals/node24/bin/node",  # no intermediate dir
+        "/tmp/opt/runner-cache/externals/node24/bin/node",  # wrong prefix
         "/home/runner/actions-runner/cached/externals/node20/bin/node",  # wrong node version
         "/usr/bin/node",
         "",
@@ -101,3 +102,10 @@ def test_runner_worker_rejects(exe):
 )
 def test_node24_rejects(exe):
     assert not is_node24(exe)
+
+
+def test_node24_in_shared_runner_cache():
+    """Externals outside the runner directory (ubuntu-24.04, runner 2.338.2)."""
+    node = "/opt/runner-cache/externals/node24/bin/node"
+    assert is_node24(node)
+    assert check_runner_ancestry(["/usr/bin/sudo", node, _WORKER]) == []

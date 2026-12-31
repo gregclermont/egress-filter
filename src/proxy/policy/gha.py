@@ -37,7 +37,11 @@ def _set_runner_cgroup(value: str) -> None:
 # Match the stable prefix + suffix with one or more directories between.
 _RUNNER_BASE = r"/home/runner/actions-runner/(?:[^/]+/)+"
 _RUNNER_WORKER_RE = re.compile(_RUNNER_BASE + r"bin/Runner\.Worker$")
-_NODE24_RE = re.compile(_RUNNER_BASE + r"externals/node24/bin/node$")
+# Some images keep the runner's externals outside its directory (seen on
+# ubuntu-24.04 with runner 2.338.2).
+_NODE24_RE = re.compile(
+    rf"(?:{_RUNNER_BASE}|/opt/runner-cache/)externals/node24/bin/node$"
+)
 
 
 def is_runner_worker(exe: str) -> bool:
