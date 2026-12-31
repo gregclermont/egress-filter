@@ -1,0 +1,9 @@
+# Dependencies manifest with SHA256 verification
+
+# System packages
+08630d08dc24e4265da060e616e8cfc2ce003136d068958c8ab1b0c559a2ebab  https://archive.ubuntu.com/ubuntu/pool/main/libn/libnfnetlink/libnfnetlink-dev_1.0.2-3build1_amd64.deb
+b01ffc9c4b88fb7fe056fc2a53630057638925f7d5c63c7d929a2225e591a47e  https://archive.ubuntu.com/ubuntu/pool/universe/libn/libnetfilter-queue/libnetfilter-queue1_1.0.5-4build2_amd64.deb
+658e0326b53982a8d85a3f015549fb1836f04a07676a3c6649fb0155ea1367df  https://archive.ubuntu.com/ubuntu/pool/universe/libn/libnetfilter-queue/libnetfilter-queue-dev_1.0.5-4build2_amd64.deb
+
+# Installers
+02f6fdf8077f97f7bbd901de06054a65e7aefbd54432c8a83784d42a3e360a45  https://astral.sh/uv/0.11.6/install.sh

@@ -7,12 +7,15 @@ Used by the proxy at startup/shutdown and via control socket commands.
 
 import os
 import shlex
+import subprocess
 from datetime import datetime, timezone
 
 from . import logging as proxy_logging
 
 SUDOERS_FILE = "/etc/sudoers.d/runner"
 SUDOERS_BACKUP = os.environ.get("RUNNER_TEMP", "/tmp") + "/sudoers-runner-backup"
+# Original (C) sudo. Ubuntu 26.04 defaults to sudo-rs and ships this alongside.
+SUDO_WS = "/usr/bin/sudo.ws"
 SUDO_LOG_FILE = os.environ.get("RUNNER_TEMP", "/tmp") + "/sudo.log"
 
 
@@ -61,6 +64,30 @@ def enable_sudo() -> tuple[bool, str]:
         return False, str(e)
 
 
+def _ensure_sudo_supports_logfile() -> tuple[bool, str]:
+    """Make sure /usr/bin/sudo honours the sudoers logfile directive.
+
+    sudo-rs, the default on Ubuntu 26.04, doesn't implement it: it prints a
+    warning on every call and logs nothing to the file. The original sudo is
+    installed next to it as sudo.ws and reads the same sudoers files, so
+    switch to that one.
+
+    Returns (success, message).
+    """
+    version = subprocess.run(
+        ["sudo", "--version"], capture_output=True, text=True, check=True
+    ).stdout
+    if not version.startswith("sudo-rs"):
+        return True, "sudo supports logfile"
+    if not os.path.exists(SUDO_WS):
+        return False, f"sudo-rs doesn't support logfile and {SUDO_WS} is missing"
+    subprocess.run(
+        ["update-alternatives", "--set", "sudo", SUDO_WS],
+        capture_output=True, text=True, check=True,
+    )
+    return True, f"switched from sudo-rs to {SUDO_WS}"
+
+
 def configure_sudo_logging() -> tuple[bool, str]:
     """Configure sudo to log commands when allow-sudo is enabled.
 
@@ -72,6 +99,11 @@ def configure_sudo_logging() -> tuple[bool, str]:
     try:
         if not os.path.exists(SUDOERS_FILE):
             return False, "sudoers file not found"
+
+        supported, message = _ensure_sudo_supports_logfile()
+        if not supported:
+            return False, message
+        proxy_logging.logger.info(f"Sudo logging: {message}")
 
         # Backup original (same as disable_sudo, so enable_sudo can restore)
         if not os.path.exists(SUDOERS_BACKUP):
@@ -160,8 +192,8 @@ def _parse_sudo_log_entry(entry: str) -> dict | None:
     # Parse timestamp (no year in sudo log, use current year)
     try:
         now = datetime.now(timezone.utc)
-        ts = datetime.strptime(ts_str, "%b %d %H:%M:%S").replace(
-            year=now.year, tzinfo=timezone.utc
+        ts = datetime.strptime(f"{now.year} {ts_str}", "%Y %b %d %H:%M:%S").replace(
+            tzinfo=timezone.utc
         )
     except ValueError:
         return None

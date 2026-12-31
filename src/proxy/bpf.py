@@ -12,6 +12,7 @@ from .utils import ip_to_int, IPPROTO_TCP
 class ConnKeyV4(ctypes.Structure):
     """BPF map key structure for IPv4 connections."""
     _pack_ = 1
+    _layout_ = "ms"  # Implied by _pack_; must be explicit from Python 3.19
     _fields_ = [
         ("dst_ip", ctypes.c_uint32),
         ("src_port", ctypes.c_uint16),

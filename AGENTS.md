@@ -54,8 +54,8 @@ src/
     ├── proxy.sh         # Lifecycle: install-deps, start (systemd scope + supervisor), stop
     ├── supervisor.sh    # Wraps proxy with restart-once-on-crash, lives in systemd scope
     ├── iptables.sh      # All iptables rules: TCP redirect, UDP nfqueue/DNS, Docker bridge, anti-bypass
-    ├── deps.sha256      # Dependency manifest with SHA256 hashes
-    └── generate-deps.py # Script to regenerate deps.sha256
+    ├── deps-*.sha256    # Dependency manifests with SHA256 hashes, one per Ubuntu version
+    └── generate-deps.py # Script to regenerate them (run on the target Ubuntu version)
 tools/
     └── dump_mitmproxy_flows.py  # Dev tool: dump flow object structure for test mock creation
 tests/                   # Policy unit tests (pytest + hypothesis)
@@ -127,7 +127,7 @@ The `for_runner` factory prepends infrastructure defaults and injects `cgroup=/s
 
 ## Supported Runners
 
-GitHub-hosted Ubuntu 24.04 x64 only. Platform enforced in `pre.js` (checks `ImageOS=ubuntu24`, `RUNNER_ENVIRONMENT=github-hosted`). The `.deb` packages in `src/setup/deps.sha256` are hardcoded to Ubuntu 24.04 amd64.
+GitHub-hosted Ubuntu 24.04 and 26.04 x64 only. Platform enforced in `pre.js` (checks `ImageOS` is `ubuntu24` or `ubuntu26`, `RUNNER_ENVIRONMENT=github-hosted`). The `.deb` packages are specific to an Ubuntu release (amd64): `proxy.sh` picks `src/setup/deps-<VERSION_ID>.sha256`. On 26.04 the default `sudo` is sudo-rs, which has no `logfile` support, so `allow-sudo: true` switches to `sudo.ws`.
 
 ## Dependencies
 
